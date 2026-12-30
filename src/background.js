@@ -185,13 +185,17 @@ export async function runCheck() {
   const claimedToday = state.history.filter((h) => new Date(h.at).toDateString() === today).length;
 
   await logEvent(`Check started (mode=${s.mode}, floor=${s.priceFloor}, rating>=${s.minRatingPercent}%)`);
+  const login = await checkSteamLogin();
+  const ownedSet = new Set(login.ownedApps);
   const candidates = await discoverCandidates(s.countryCode);
   await logEvent(`Discovery found ${candidates.length} candidate(s): ${candidates.map(c=>c.title).join(", ") || "none"}`);
   const results = [];
   for (const c of candidates) {
     if (claimedIds.has(c.appId)) continue;
     const data = await appDetails(c.appId, s.countryCode);
-    const verdict = evaluate(c, data, s);
+    const verdict = ownedSet.has(c.appId)
+      ? { pass: false, reasons: ["Already owned"], prevPrice: 0, currency: "", alreadyOwned: true }
+      : evaluate(c, data, s);
     results.push({ ...c, ...verdict, checkedAt: Date.now() });
     await logEvent(`${c.title}: ${verdict.pass ? "PASS" : "SKIP - " + verdict.reasons.join("; ")}`);
     await new Promise((r) => setTimeout(r, 350)); // be polite to Steam API
