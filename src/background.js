@@ -148,7 +148,7 @@ async function claimGame(appId, packageId) {
         const sessionid = document.cookie.split("; ").find((c) => c.startsWith("sessionid="))?.split("=")[1];
         const form = document.createElement("form");
         form.method = "POST";
-        form.action = "/checkout/addfreelicense/";
+        form.action = "https://checkout.steampowered.com/checkout/addfreelicense/";
         for (const [name, value] of [["sessionid", sessionid], ["subid", String(subid)]]) {
           const input = document.createElement("input");
           input.type = "hidden"; input.name = name; input.value = value;
