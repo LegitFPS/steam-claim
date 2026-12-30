@@ -107,7 +107,7 @@ async function checkSteamLogin() {
   const names = [...new Set(cookies.map((c) => c.name))];
   await logEvent(`Steam cookies present: ${names.join(", ") || "none"}`);
   try {
-    const res = await fetch(`${STEAM}/dynamicstore/userdata/`, { credentials: "include" });
+    const res = await fetch(`${STEAM}/dynamicstore/userdata/?_=${Date.now()}`, { credentials: "include", cache: "no-store" });
     const text = await res.text();
     let owned = null;
     try { owned = JSON.parse(text).rgOwnedApps; } catch (e) {}
@@ -161,9 +161,13 @@ async function claimGame(appId, packageId) {
     const result = injection?.[0]?.result;
     if (result?.error) throw new Error(result.error);
     await logEvent("addToCart called, waiting for Steam to process...");
-    await new Promise((r) => setTimeout(r, 6000));
-    const after = await checkSteamLogin();
-    const ownedNow = after.ownedApps.includes(appId);
+    let ownedNow = false;
+    for (let attempt = 1; attempt <= 4 && !ownedNow; attempt++) {
+      await new Promise((r) => setTimeout(r, 4000));
+      const after = await checkSteamLogin();
+      ownedNow = after.ownedApps.includes(appId);
+      await logEvent(`Ownership verify attempt ${attempt}: ${ownedNow ? "owned" : "not yet"}`);
+    }
     await logEvent(ownedNow ? "Verified: app now in owned list. Claim succeeded." : "addToCart ran but app not in owned list yet. Check the Steam tab - it may be sitting in the cart awaiting checkout confirmation.");
     return { ok: ownedNow, unverified: !ownedNow };
   } catch (e) {
