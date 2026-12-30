@@ -126,34 +126,48 @@ async function claimGame(appId, packageId) {
   const login = await checkSteamLogin();
   if (!login.loggedIn) { await logEvent("Claim aborted: Steam says not logged in. Sign in at store.steampowered.com in this browser, then retry."); return { ok: false, error: "Not logged in to Steam" }; }
   if (login.ownedApps.includes(appId)) { await logEvent("Already owned according to Steam userdata."); return { ok: true, alreadyOwned: true }; }
-  await logEvent("Logged in confirmed, sending claim request...");
-  const body = new URLSearchParams({ sessionid: sessionId, subid: String(packageId || "") });
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  await logEvent("Logged in confirmed. Claiming via Steam store tab (same-origin, so session cookies are accepted)...");
+  // Extension-origin fetches lose Steam's SameSite cookies on the checkout
+  // redirect. Running the POST inside a store.steampowered.com tab makes it
+  // same-origin, exactly like clicking the button on the page.
+  let tab = (await chrome.tabs.query({ url: "https://store.steampowered.com/*" }))[0];
+  let createdTab = false;
+  if (!tab) {
+    tab = await chrome.tabs.create({ url: `${STEAM}/`, active: false });
+    createdTab = true;
+    await logEvent("Opened a background Steam store tab for claiming.");
+    await new Promise((r) => setTimeout(r, 4000));
+  }
   try {
-    const res = await fetch(`${STEAM}/checkout/addfreelicense/`, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
-      credentials: "include",
-      signal: controller.signal
+    const [{ result }] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: async (subid) => {
+        const sessionid = document.cookie.split("; ").find((c) => c.startsWith("sessionid="))?.split("=")[1];
+        const body = new URLSearchParams({ sessionid, subid: String(subid) });
+        const res = await fetch("/checkout/addfreelicense/", {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body,
+          credentials: "include"
+        });
+        return { status: res.status, url: res.url, text: (await res.text()).slice(0, 300) };
+      },
+      args: [packageId]
     });
-    const text = (await res.text()).slice(0, 300);
-    await logEvent(`Claim response: HTTP ${res.status} ${res.url} body: ${text.replace(/\s+/g, " ")}`);
-    if (/\/login\//.test(res.url)) {
-      await logEvent("Claim FAILED: Steam redirected to sign-in. Session not accepted by checkout.");
-      return { ok: false, status: res.status, error: "Redirected to Steam sign-in" };
+    await logEvent(`Claim response: HTTP ${result.status} ${result.url} body: ${result.text.replace(/\s+/g, " ")}`);
+    if (/\/login\//.test(result.url)) {
+      await logEvent("Claim FAILED: Steam redirected to sign-in even from store tab.");
+      return { ok: false, error: "Redirected to Steam sign-in" };
     }
-    // Verify ownership after claim
     const after = await checkSteamLogin();
     const ownedNow = after.ownedApps.includes(appId);
-    await logEvent(ownedNow ? "Verified: app now in owned list." : "Claim sent but app not in owned list yet (may need base game, or claim rejected).");
-    return { ok: ownedNow, status: res.status, unverified: !ownedNow };
+    await logEvent(ownedNow ? "Verified: app now in owned list. Claim succeeded." : "Claim sent but app not in owned list yet (may need base game, or claim rejected).");
+    return { ok: ownedNow, status: result.status, unverified: !ownedNow };
   } catch (e) {
-    await logEvent(`Claim failed: ${e.name === "AbortError" ? "timed out after 20s" : e.message}`);
+    await logEvent(`Claim via tab failed: ${e.message}`);
     return { ok: false, error: String(e) };
   } finally {
-    clearTimeout(timer);
+    if (createdTab) chrome.tabs.remove(tab.id).catch(() => {});
   }
 }
 
