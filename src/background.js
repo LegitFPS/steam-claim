@@ -102,11 +102,31 @@ async function getSessionId() {
   return cookie?.value || null;
 }
 
+async function checkSteamLogin() {
+  const cookies = await chrome.cookies.getAll({ domain: "steampowered.com" });
+  const names = [...new Set(cookies.map((c) => c.name))];
+  await logEvent(`Steam cookies present: ${names.join(", ") || "none"}`);
+  try {
+    const res = await fetch(`${STEAM}/dynamicstore/userdata/`, { credentials: "include" });
+    const text = await res.text();
+    let owned = null;
+    try { owned = JSON.parse(text).rgOwnedApps; } catch (e) {}
+    await logEvent(`Login check: HTTP ${res.status}, owned apps list: ${Array.isArray(owned) ? owned.length + " apps" : "not returned (logged out?)"}`);
+    return { loggedIn: Array.isArray(owned), ownedApps: owned || [] };
+  } catch (e) {
+    await logEvent(`Login check failed: ${e.message}`);
+    return { loggedIn: false, ownedApps: [] };
+  }
+}
+
 async function claimGame(appId, packageId) {
   await logEvent(`Claim started for app ${appId} package ${packageId || "unknown"}`);
   const sessionId = await getSessionId();
   if (!sessionId) { await logEvent("Claim aborted: no Steam session cookie (not signed in?)"); return { ok: false, error: "Not signed in to Steam in this browser" }; }
-  await logEvent("Steam session cookie found, sending claim request...");
+  const login = await checkSteamLogin();
+  if (!login.loggedIn) { await logEvent("Claim aborted: Steam says not logged in. Sign in at store.steampowered.com in this browser, then retry."); return { ok: false, error: "Not logged in to Steam" }; }
+  if (login.ownedApps.includes(appId)) { await logEvent("Already owned according to Steam userdata."); return { ok: true, alreadyOwned: true }; }
+  await logEvent("Logged in confirmed, sending claim request...");
   const body = new URLSearchParams({ sessionid: sessionId, subid: String(packageId || "") });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
@@ -120,7 +140,15 @@ async function claimGame(appId, packageId) {
     });
     const text = (await res.text()).slice(0, 300);
     await logEvent(`Claim response: HTTP ${res.status} ${res.url} body: ${text.replace(/\s+/g, " ")}`);
-    return { ok: res.ok, status: res.status };
+    if (/\/login\//.test(res.url)) {
+      await logEvent("Claim FAILED: Steam redirected to sign-in. Session not accepted by checkout.");
+      return { ok: false, status: res.status, error: "Redirected to Steam sign-in" };
+    }
+    // Verify ownership after claim
+    const after = await checkSteamLogin();
+    const ownedNow = after.ownedApps.includes(appId);
+    await logEvent(ownedNow ? "Verified: app now in owned list." : "Claim sent but app not in owned list yet (may need base game, or claim rejected).");
+    return { ok: ownedNow, status: res.status, unverified: !ownedNow };
   } catch (e) {
     await logEvent(`Claim failed: ${e.name === "AbortError" ? "timed out after 20s" : e.message}`);
     return { ok: false, error: String(e) };
