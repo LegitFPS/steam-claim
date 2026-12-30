@@ -74,6 +74,15 @@
 <label>Blocked publishers (comma separated)</label><input id="blocklistPublishers">
 </div>
 
+<div class="card"><h2>Developer</h2><div class="checks">
+<label><input type="checkbox" id="developerMode"> Enable developer options (activity log)</label>
+</div>
+<div id="devlog-wrap" style="display:none">
+<label>Activity log (newest last)</label>
+<textarea id="devlog" rows="16" readonly style="width:100%;background:var(--bg);color:var(--text);border:1px solid rgba(159,179,200,.35);font-family:Consolas,monospace;font-size:12px"></textarea>
+<p><button id="refresh-log" class="ghost">Refresh log</button> <button id="clear-log" class="ghost">Clear log</button> <button id="copy-log" class="ghost">Copy log</button></p>
+</div></div>
+
 <p><button id="save">Save settings</button> <span id="saved" class="muted"></span></p>
 <p class="muted">Note: Steam's Subscriber Agreement restricts automated interaction.
 Notify mode keeps you in control; auto-claim is opt-in and at your own risk.

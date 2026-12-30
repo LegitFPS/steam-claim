@@ -7,6 +7,13 @@ const CHEAPSHARK = "https://www.cheapshark.com/api/1.0";
 const STEAM = "https://store.steampowered.com";
 const UA_NOTE = "SteamClaim/0.1 (Legit Source)";
 
+export async function logEvent(message) {
+  const { debugLog = [] } = await chrome.storage.local.get("debugLog");
+  debugLog.push({ at: Date.now(), message });
+  await chrome.storage.local.set({ debugLog: debugLog.slice(-200) });
+  console.log("[SteamClaim]", message);
+}
+
 async function discoverCandidates(cc) {
   // Primary: Steam store search, specials at maxprice=free (100% off).
   const url = `${STEAM}/search/results/?query&start=0&count=100&specials=1&maxprice=free&json=1&cc=${cc}&l=en`;
@@ -94,17 +101,30 @@ async function getSessionId() {
 }
 
 async function claimGame(appId) {
+  await logEvent(`Claim started for app ${appId}`);
   const sessionId = await getSessionId();
-  if (!sessionId) return { ok: false, error: "Not signed in to Steam in this browser" };
-  // Free-to-keep claim: add license for the app's free package.
+  if (!sessionId) { await logEvent("Claim aborted: no Steam session cookie (not signed in?)"); return { ok: false, error: "Not signed in to Steam in this browser" }; }
+  await logEvent("Steam session cookie found, sending claim request...");
   const body = new URLSearchParams({ action: "add_to_cart", sessionid: sessionId, appid: String(appId) });
-  const res = await fetch(`${STEAM}/checkout/addfreelicense/`, {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body,
-    credentials: "include"
-  });
-  return { ok: res.ok, status: res.status };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20000);
+  try {
+    const res = await fetch(`${STEAM}/checkout/addfreelicense/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body,
+      credentials: "include",
+      signal: controller.signal
+    });
+    const text = (await res.text()).slice(0, 300);
+    await logEvent(`Claim response: HTTP ${res.status} ${res.url} body: ${text.replace(/\s+/g, " ")}`);
+    return { ok: res.ok, status: res.status };
+  } catch (e) {
+    await logEvent(`Claim failed: ${e.name === "AbortError" ? "timed out after 20s" : e.message}`);
+    return { ok: false, error: String(e) };
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 async function getState() {
@@ -120,13 +140,16 @@ export async function runCheck() {
   const today = new Date().toDateString();
   const claimedToday = state.history.filter((h) => new Date(h.at).toDateString() === today).length;
 
+  await logEvent(`Check started (mode=${s.mode}, floor=${s.priceFloor}, rating>=${s.minRatingPercent}%)`);
   const candidates = await discoverCandidates(s.countryCode);
+  await logEvent(`Discovery found ${candidates.length} candidate(s): ${candidates.map(c=>c.title).join(", ") || "none"}`);
   const results = [];
   for (const c of candidates) {
     if (claimedIds.has(c.appId)) continue;
     const data = await appDetails(c.appId, s.countryCode);
     const verdict = evaluate(c, data, s);
     results.push({ ...c, ...verdict, checkedAt: Date.now() });
+    await logEvent(`${c.title}: ${verdict.pass ? "PASS" : "SKIP - " + verdict.reasons.join("; ")}`);
     await new Promise((r) => setTimeout(r, 350)); // be polite to Steam API
   }
 

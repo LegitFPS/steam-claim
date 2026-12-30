@@ -1,7 +1,7 @@
 import { DEFAULTS, PRESETS, loadSettings, saveSettings } from "./settings.js";
 const $ = (id) => document.getElementById(id);
 const NUM = ["checkIntervalHours","maxClaimsPerDay","priceFloor","priceCeiling","minRatingPercent","minReviewCount","minMetacritic","releaseYearMin","releaseYearMax"];
-const BOOL = ["checkOnStartup","wishlistOverride","notifyOnClaim","weeklySummary","paused","excludeEarlyAccess","excludeMature","excludeAiContent","requireSingleplayer","requireMultiplayer","requireCoop","requireController","requireDeckVerified"];
+const BOOL = ["checkOnStartup","wishlistOverride","notifyOnClaim","weeklySummary","paused","excludeEarlyAccess","excludeMature","excludeAiContent","requireSingleplayer","requireMultiplayer","requireCoop","requireController","requireDeckVerified","developerMode"];
 const TEXT = ["mode","countryCode","requiredPlatform","requiredLanguage"];
 const LIST = ["genreInclude","genreExclude","tagInclude","tagExclude","blocklistPublishers"];
 
@@ -38,3 +38,18 @@ document.querySelectorAll("[data-preset]").forEach((btn) => {
 });
 
 fill();
+
+async function renderLog() {
+  const { debugLog = [] } = await chrome.storage.local.get("debugLog");
+  $("devlog").value = debugLog.map((e) => `[${new Date(e.at).toLocaleTimeString()}] ${e.message}`).join("\n") || "(log empty)";
+  $("devlog").scrollTop = $("devlog").scrollHeight;
+}
+$("developerMode").addEventListener("change", (e) => {
+  $("devlog-wrap").style.display = e.target.checked ? "block" : "none";
+  if (e.target.checked) renderLog();
+});
+$("refresh-log").onclick = renderLog;
+$("clear-log").onclick = async () => { await chrome.storage.local.set({ debugLog: [] }); renderLog(); };
+$("copy-log").onclick = () => navigator.clipboard.writeText($("devlog").value);
+chrome.storage.onChanged.addListener((changes) => { if (changes.debugLog) renderLog(); });
+setTimeout(() => { if ($("developerMode").checked) { $("devlog-wrap").style.display = "block"; renderLog(); } }, 300);

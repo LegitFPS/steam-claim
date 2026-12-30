@@ -2,12 +2,13 @@ const $ = (id) => document.getElementById(id);
 const money = (v, c) => v == null ? "" : `${c || ""} ${Number(v).toFixed(2)}`;
 
 async function render() {
-  const { pending = [], history = [], lastResults = [], lastCheck, settings, lastError } =
-    await chrome.storage.local.get(["pending", "history", "lastResults", "lastCheck", "settings", "lastError"]);
+  const { pending = [], history = [], lastResults = [], lastCheck, settings, lastError, debugLog = [] } =
+    await chrome.storage.local.get(["pending", "history", "lastResults", "lastCheck", "settings", "lastError", "debugLog"]);
   $("status").textContent = lastCheck
     ? `Last check ${new Date(lastCheck).toLocaleString()} · Mode: ${settings?.mode || "notify"}${settings?.paused ? " · PAUSED" : ""}${lastError ? " · Error: " + lastError : ""}`
     : "No check yet. Hit Check now.";
   $("pause").textContent = settings?.paused ? "Resume" : "Pause";
+  if (settings?.developerMode && debugLog.length) $("status").textContent += `\n▸ ${debugLog[debugLog.length-1].message}`;
 
   $("pending").innerHTML = pending.length ? "" : '<p class="muted">Nothing waiting.</p>';
   for (const g of pending) {

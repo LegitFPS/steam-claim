@@ -34,6 +34,7 @@ export const DEFAULTS = {
   theme: "dark",
   accent: "#de7d26",
   paused: false,
+  developerMode: false,
   countryCode: "gb"
 };
 
