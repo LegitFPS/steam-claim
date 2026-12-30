@@ -1,0 +1,42 @@
+/* Steam Claim - Counter-Strike 2 inspired tactical theme */
+:root {
+  --bg: #0b0e13; --panel: #161d29; --panel2: #1e2634;
+  --orange: #de7d26; --orange-bright: #f0a13c; --blue: #2a6eb4;
+  --text: #e8eef5; --muted: #9fb3c8; --green: #5ba829; --red: #c0392b;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; color: var(--text);
+  font-family: "Segoe UI", "Arial Narrow", sans-serif;
+  background:
+    radial-gradient(700px 350px at 90% -10%, rgba(222,125,38,.22), transparent 60%),
+    radial-gradient(600px 300px at -10% 110%, rgba(42,110,180,.20), transparent 60%),
+    linear-gradient(160deg, #0b0e13, #11161f 50%, #0d1117);
+}
+h1, h2, h3 { text-transform: uppercase; letter-spacing: .16em; margin: 0; }
+h2 { color: var(--orange-bright); border-left: 4px solid var(--orange); padding-left: .5rem; font-size: 14px; }
+.card {
+  background: linear-gradient(145deg, rgba(30,38,52,.94), rgba(17,22,31,.96));
+  border: 1px solid rgba(240,161,60,.25);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  padding: 12px; margin: 10px 0;
+}
+button {
+  background: var(--orange); color: #0b0e13; border: 0; cursor: pointer;
+  font-weight: 700; text-transform: uppercase; letter-spacing: .08em;
+  padding: 8px 14px;
+  clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px));
+}
+button:hover { background: var(--orange-bright); }
+button.ghost { background: var(--panel2); color: var(--text); border: 1px solid rgba(240,161,60,.4); }
+input, select {
+  background: var(--bg); color: var(--text);
+  border: 1px solid rgba(159,179,200,.35); padding: 6px 8px; width: 100%;
+}
+label { display: block; margin: 10px 0 4px; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
+.muted { color: var(--muted); font-size: 12px; }
+.pass { color: var(--green); font-weight: 700; }
+.fail { color: var(--red); }
+.game { display: flex; gap: 10px; align-items: center; }
+.game img { width: 92px; height: 43px; object-fit: cover; }
+.game .grow { flex: 1; }

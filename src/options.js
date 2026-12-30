@@ -1,0 +1,40 @@
+import { DEFAULTS, PRESETS, loadSettings, saveSettings } from "./settings.js";
+const $ = (id) => document.getElementById(id);
+const NUM = ["checkIntervalHours","maxClaimsPerDay","priceFloor","priceCeiling","minRatingPercent","minReviewCount","minMetacritic","releaseYearMin","releaseYearMax"];
+const BOOL = ["checkOnStartup","wishlistOverride","notifyOnClaim","weeklySummary","paused","excludeEarlyAccess","excludeMature","excludeAiContent","requireSingleplayer","requireMultiplayer","requireCoop","requireController","requireDeckVerified"];
+const TEXT = ["mode","countryCode","requiredPlatform","requiredLanguage"];
+const LIST = ["genreInclude","genreExclude","tagInclude","tagExclude","blocklistPublishers"];
+
+async function fill() {
+  const s = await loadSettings();
+  for (const k of NUM) $(k).value = s[k];
+  for (const k of BOOL) $(k).checked = !!s[k];
+  for (const k of TEXT) $(k).value = s[k];
+  for (const k of LIST) $(k).value = (s[k] || []).join(", ");
+  $("blocklistAppIds").value = (s.blocklistAppIds || []).join(", ");
+  document.querySelectorAll("#types input").forEach((cb) => cb.checked = s.allowedTypes.includes(cb.value));
+}
+
+$("save").onclick = async () => {
+  const s = { ...DEFAULTS, ...(await loadSettings()) };
+  for (const k of NUM) s[k] = Number($(k).value);
+  for (const k of BOOL) s[k] = $(k).checked;
+  for (const k of TEXT) s[k] = $(k).value;
+  for (const k of LIST) s[k] = $(k).value.split(",").map((x) => x.trim()).filter(Boolean);
+  s.blocklistAppIds = $("blocklistAppIds").value.split(",").map((x) => Number(x.trim())).filter(Boolean);
+  s.allowedTypes = [...document.querySelectorAll("#types input:checked")].map((cb) => cb.value);
+  await saveSettings(s);
+  chrome.alarms.create("check", { periodInMinutes: Math.max(1, s.checkIntervalHours) * 60 });
+  $("saved").textContent = "Saved ✓";
+};
+
+document.querySelectorAll("[data-preset]").forEach((btn) => {
+  btn.onclick = async () => {
+    const s = { ...DEFAULTS, ...(await loadSettings()), ...PRESETS[btn.dataset.preset] };
+    await saveSettings(s);
+    fill();
+    $("saved").textContent = `Preset applied: ${btn.dataset.preset}`;
+  };
+});
+
+fill();

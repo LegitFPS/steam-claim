@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><link rel="stylesheet" href="theme.css">
+<style>body{width:380px;padding:14px} .row{display:flex;gap:8px;justify-content:space-between;align-items:center}</style>
+</head>
+<body>
+  <div class="row"><h1 style="font-size:18px">Steam <span style="color:var(--orange-bright)">Claim</span></h1>
+  <button id="options" class="ghost">Settings</button></div>
+  <p class="muted" id="status">Loading…</p>
+  <div class="row"><button id="check">Check now</button><button id="pause" class="ghost">Pause</button></div>
+  <h2 style="margin-top:16px">Ready to claim</h2>
+  <div id="pending"></div>
+  <h2 style="margin-top:16px">Last check</h2>
+  <div id="results"></div>
+  <h2 style="margin-top:16px">Claimed</h2>
+  <div id="history"></div>
+  <p class="muted">Steam Claim by Legit Source. Not affiliated with Valve.</p>
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

@@ -1,0 +1,187 @@
+// Steam Claim by Legit Source - background service worker
+// Discovery: CheapShark. Verification/filters: Steam store API.
+// Claim: POST to Steam store riding the signed-in session cookie.
+import { loadSettings, DEFAULTS } from "./settings.js";
+
+const CHEAPSHARK = "https://www.cheapshark.com/api/1.0";
+const STEAM = "https://store.steampowered.com";
+const UA_NOTE = "SteamClaim/0.1 (Legit Source)";
+
+async function discoverCandidates() {
+  const url = `${CHEAPSHARK}/deals?storeID=1&upperPrice=0&pageSize=60&sortBy=Recent`;
+  const res = await fetch(url, { headers: { "X-Requested-With": UA_NOTE } });
+  if (!res.ok) throw new Error(`CheapShark ${res.status}`);
+  const deals = await res.json();
+  return deals
+    .filter((d) => d.steamAppID && parseFloat(d.salePrice) === 0)
+    .map((d) => ({
+      appId: Number(d.steamAppID),
+      title: d.title,
+      normalPriceUsd: parseFloat(d.normalPrice),
+      ratingPercent: Number(d.steamRatingPercent || 0),
+      ratingCount: Number(d.steamRatingCount || 0),
+      thumb: d.thumb
+    }));
+}
+
+async function appDetails(appId, cc) {
+  const url = `${STEAM}/api/appdetails?appids=${appId}&cc=${cc}&l=en`;
+  const res = await fetch(url);
+  if (!res.ok) return null;
+  const json = await res.json();
+  const entry = json[String(appId)];
+  return entry && entry.success ? entry.data : null;
+}
+
+function evaluate(candidate, data, s) {
+  const reasons = [];
+  if (!data) return { pass: false, reasons: ["No store data"] };
+  if (data.is_free || !data.price_overview) reasons.push("Always free (no previous price)");
+  const po = data.price_overview || {};
+  const prevPrice = (po.initial || 0) / 100;
+  const finalPrice = (po.final || 0) / 100;
+  if (finalPrice !== 0) reasons.push(`Not free now (${po.final_formatted || finalPrice})`);
+  if (prevPrice < s.priceFloor) reasons.push(`Previous price ${prevPrice} below floor ${s.priceFloor}`);
+  if (s.priceCeiling && prevPrice > s.priceCeiling) reasons.push("Above price ceiling");
+  if (!s.allowedTypes.includes(data.type)) reasons.push(`Type ${data.type} not allowed`);
+  if (candidate.ratingPercent < s.minRatingPercent) reasons.push(`Rating ${candidate.ratingPercent}% below ${s.minRatingPercent}%`);
+  if (candidate.ratingCount < s.minReviewCount) reasons.push("Too few reviews");
+  if (s.minMetacritic && (data.metacritic?.score || 0) < s.minMetacritic) reasons.push("Metacritic too low");
+  const genres = (data.genres || []).map((g) => g.description.toLowerCase());
+  if (s.genreInclude.length && !s.genreInclude.some((g) => genres.includes(g.toLowerCase()))) reasons.push("Genre not in include list");
+  if (s.genreExclude.some((g) => genres.includes(g.toLowerCase()))) reasons.push("Excluded genre");
+  if (s.excludeEarlyAccess && genres.includes("early access")) reasons.push("Early access");
+  const cats = (data.categories || []).map((c) => c.description.toLowerCase());
+  if (s.requireSingleplayer && !cats.includes("single-player")) reasons.push("No singleplayer");
+  if (s.requireMultiplayer && !cats.some((c) => c.includes("multi-player"))) reasons.push("No multiplayer");
+  if (s.requireCoop && !cats.some((c) => c.includes("co-op"))) reasons.push("No co-op");
+  if (s.requireController && !cats.some((c) => c.includes("controller"))) reasons.push("No controller support");
+  if (s.requiredPlatform && !data.platforms?.[s.requiredPlatform]) reasons.push(`No ${s.requiredPlatform} support`);
+  if (s.blocklistAppIds.includes(candidate.appId)) reasons.push("Blocklisted");
+  const publishers = (data.publishers || []).map((p) => p.toLowerCase());
+  if (s.blocklistPublishers.some((p) => publishers.includes(p.toLowerCase()))) reasons.push("Blocklisted publisher");
+  const year = parseInt((data.release_date?.date || "").slice(-4), 10);
+  if (s.releaseYearMin && year && year < s.releaseYearMin) reasons.push("Too old");
+  if (s.releaseYearMax && year && year > s.releaseYearMax) reasons.push("Too new");
+  return {
+    pass: reasons.length === 0,
+    reasons,
+    prevPrice,
+    currency: po.currency || "",
+    headerImage: data.header_image,
+    genres
+  };
+}
+
+async function getSessionId() {
+  const cookie = await chrome.cookies.get({ url: STEAM, name: "sessionid" });
+  return cookie?.value || null;
+}
+
+async function claimGame(appId) {
+  const sessionId = await getSessionId();
+  if (!sessionId) return { ok: false, error: "Not signed in to Steam in this browser" };
+  // Free-to-keep claim: add license for the app's free package.
+  const body = new URLSearchParams({ action: "add_to_cart", sessionid: sessionId, appid: String(appId) });
+  const res = await fetch(`${STEAM}/checkout/addfreelicense/`, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+    credentials: "include"
+  });
+  return { ok: res.ok, status: res.status };
+}
+
+async function getState() {
+  const stored = await chrome.storage.local.get(["history", "pending", "lastCheck"]);
+  return { history: stored.history || [], pending: stored.pending || [], lastCheck: stored.lastCheck || null };
+}
+
+export async function runCheck() {
+  const s = await loadSettings();
+  if (s.paused) return { skipped: "paused" };
+  const state = await getState();
+  const claimedIds = new Set(state.history.map((h) => h.appId));
+  const today = new Date().toDateString();
+  const claimedToday = state.history.filter((h) => new Date(h.at).toDateString() === today).length;
+
+  const candidates = await discoverCandidates();
+  const results = [];
+  for (const c of candidates) {
+    if (claimedIds.has(c.appId)) continue;
+    const data = await appDetails(c.appId, s.countryCode);
+    const verdict = evaluate(c, data, s);
+    results.push({ ...c, ...verdict, checkedAt: Date.now() });
+    await new Promise((r) => setTimeout(r, 350)); // be polite to Steam API
+  }
+
+  const passing = results.filter((r) => r.pass);
+  let claimedNow = [];
+  if (s.mode === "auto") {
+    for (const game of passing) {
+      if (claimedToday + claimedNow.length >= s.maxClaimsPerDay) break;
+      const res = await claimGame(game.appId);
+      if (res.ok) claimedNow.push(game);
+      await new Promise((r) => setTimeout(r, 2000)); // throttle claims
+    }
+  }
+
+  const history = [...state.history, ...claimedNow.map((g) => ({ appId: g.appId, title: g.title, prevPrice: g.prevPrice, currency: g.currency, at: Date.now() }))];
+  const pending = s.mode === "auto" ? [] : passing;
+  await chrome.storage.local.set({ history, pending, lastResults: results, lastCheck: Date.now() });
+
+  await chrome.action.setBadgeText({ text: pending.length ? String(pending.length) : "" });
+  await chrome.action.setBadgeBackgroundColor({ color: "#de7d26" });
+
+  if (s.notifyOnClaim && claimedNow.length) {
+    chrome.notifications.create({
+      type: "basic", iconUrl: "icons/icon128.png",
+      title: "Steam Claim",
+      message: `Claimed ${claimedNow.length} game(s): ${claimedNow.map((g) => g.title).join(", ")}`
+    });
+  } else if (s.mode !== "auto" && passing.length) {
+    chrome.notifications.create({
+      type: "basic", iconUrl: "icons/icon128.png",
+      title: "Steam Claim",
+      message: `${passing.length} free game(s) passed your filters. Click the extension to claim.`
+    });
+  }
+  return { candidates: candidates.length, passing: passing.length, claimed: claimedNow.length };
+}
+
+chrome.runtime.onInstalled.addListener(async () => {
+  const s = await loadSettings();
+  await chrome.storage.local.set({ settings: { ...DEFAULTS, ...s } });
+  chrome.alarms.create("check", { periodInMinutes: (s.checkIntervalHours || 6) * 60 });
+  runCheck().catch(console.error);
+});
+
+chrome.runtime.onStartup.addListener(async () => {
+  const s = await loadSettings();
+  if (s.checkOnStartup) runCheck().catch(console.error);
+});
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "check") runCheck().catch(console.error);
+});
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  if (msg.type === "runCheck") {
+    runCheck().then(sendResponse).catch((e) => sendResponse({ error: String(e) }));
+    return true;
+  }
+  if (msg.type === "claim") {
+    claimGame(msg.appId).then(async (res) => {
+      if (res.ok) {
+        const state = await getState();
+        const game = state.pending.find((p) => p.appId === msg.appId) || { appId: msg.appId, title: msg.title || "" };
+        await chrome.storage.local.set({
+          history: [...state.history, { appId: game.appId, title: game.title, prevPrice: game.prevPrice, currency: game.currency, at: Date.now() }],
+          pending: state.pending.filter((p) => p.appId !== msg.appId)
+        });
+      }
+      sendResponse(res);
+    });
+    return true;
+  }
+});

@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Steam Claim Settings</title><link rel="stylesheet" href="theme.css">
+<style>body{max-width:760px;margin:0 auto;padding:24px} .grid{display:grid;grid-template-columns:1fr 1fr;gap:0 20px} .checks label{display:flex;gap:8px;align-items:center;text-transform:none;letter-spacing:0;font-size:14px;color:var(--text)} .checks input{width:auto}</style>
+</head>
+<body>
+<h1>Steam <span style="color:var(--orange-bright)">Claim</span> Settings</h1>
+<p class="muted">By Legit Source. Settings stay in your browser. No account, no tracking.</p>
+
+<div class="card"><h2>Presets</h2>
+<p><button data-preset="strict">Strict</button> <button data-preset="balanced">Balanced</button> <button data-preset="everything">Claim Everything</button></p></div>
+
+<div class="card"><h2>Claiming</h2><div class="grid">
+<div><label>Mode</label><select id="mode">
+<option value="notify">Notify + one-click claim</option>
+<option value="ask">Ask first (list in popup)</option>
+<option value="auto">Auto-claim silently</option></select></div>
+<div><label>Check every (hours)</label><input id="checkIntervalHours" type="number" min="1" max="168"></div>
+<div><label>Max claims per day</label><input id="maxClaimsPerDay" type="number" min="1" max="50"></div>
+<div><label>Steam store country code</label><input id="countryCode" maxlength="2"></div>
+</div><div class="checks">
+<label><input type="checkbox" id="checkOnStartup"> Check on browser start</label>
+<label><input type="checkbox" id="wishlistOverride"> Wishlist override (always claim wishlisted)</label>
+<label><input type="checkbox" id="notifyOnClaim"> Notify on claim</label>
+<label><input type="checkbox" id="weeklySummary"> Weekly summary</label>
+<label><input type="checkbox" id="paused"> Paused</label>
+</div></div>
+
+<div class="card"><h2>Price filters</h2><div class="grid">
+<div><label>Previous-price floor</label><input id="priceFloor" type="number" step="0.01" min="0"></div>
+<div><label>Previous-price ceiling (0 = none)</label><input id="priceCeiling" type="number" step="0.01" min="0"></div>
+</div></div>
+
+<div class="card"><h2>Quality filters</h2><div class="grid">
+<div><label>Minimum rating %</label><input id="minRatingPercent" type="number" min="0" max="100"></div>
+<div><label>Minimum review count</label><input id="minReviewCount" type="number" min="0"></div>
+<div><label>Minimum Metacritic (0 = off)</label><input id="minMetacritic" type="number" min="0" max="100"></div>
+<div><label>Release year min (0 = off)</label><input id="releaseYearMin" type="number"></div>
+<div><label>Release year max (0 = off)</label><input id="releaseYearMax" type="number"></div>
+</div><div class="checks">
+<label><input type="checkbox" id="excludeEarlyAccess"> Exclude early access</label>
+<label><input type="checkbox" id="excludeMature"> Exclude mature content</label>
+<label><input type="checkbox" id="excludeAiContent"> Exclude AI-content disclosures</label>
+</div></div>
+
+<div class="card"><h2>Genre / tag filters</h2>
+<label>Genre include (comma separated)</label><input id="genreInclude" placeholder="action, rpg">
+<label>Genre exclude (comma separated)</label><input id="genreExclude" placeholder="music, visual novel">
+<label>Tag include (comma separated)</label><input id="tagInclude">
+<label>Tag exclude (comma separated)</label><input id="tagExclude">
+<div class="grid">
+<div><label>Required platform</label><select id="requiredPlatform">
+<option value="">Any</option><option value="windows">Windows</option>
+<option value="mac">Mac</option><option value="linux">Linux</option></select></div>
+<div><label>Required language</label><input id="requiredLanguage" placeholder="English"></div>
+</div><div class="checks">
+<label><input type="checkbox" id="requireSingleplayer"> Singleplayer required</label>
+<label><input type="checkbox" id="requireMultiplayer"> Multiplayer required</label>
+<label><input type="checkbox" id="requireCoop"> Co-op required</label>
+<label><input type="checkbox" id="requireController"> Controller support required</label>
+<label><input type="checkbox" id="requireDeckVerified"> Steam Deck verified required</label>
+</div></div>
+
+<div class="card"><h2>Types allowed</h2><div class="checks" id="types">
+<label><input type="checkbox" value="game"> Games</label>
+<label><input type="checkbox" value="dlc"> DLC</label>
+<label><input type="checkbox" value="demo"> Demos</label>
+<label><input type="checkbox" value="software"> Software</label>
+<label><input type="checkbox" value="soundtrack"> Soundtracks</label>
+</div></div>
+
+<div class="card"><h2>Blocklists</h2>
+<label>Blocked app IDs (comma separated)</label><input id="blocklistAppIds">
+<label>Blocked publishers (comma separated)</label><input id="blocklistPublishers">
+</div>
+
+<p><button id="save">Save settings</button> <span id="saved" class="muted"></span></p>
+<p class="muted">Note: Steam's Subscriber Agreement restricts automated interaction.
+Notify mode keeps you in control; auto-claim is opt-in and at your own risk.
+Steam Claim is not affiliated with Valve.</p>
+<script type="module" src="options.js"></script>
+</body>
+</html>
