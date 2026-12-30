@@ -139,32 +139,32 @@ async function claimGame(appId, packageId) {
     await new Promise((r) => setTimeout(r, 4000));
   }
   try {
-    await logEvent(`Using tab ${tab.id} (${tab.url || "url hidden"}), submitting claim form in page...`);
-    // fetch() dies on Steam's store->checkout redirect (cross-origin).
-    // A real form POST navigates like a button click and carries cookies.
-    await chrome.scripting.executeScript({
+    // Navigate the tab to the app page first if it is not already there,
+    // so Steam's own addToCart() function is available in page context.
+    const appUrl = `${STEAM}/app/${appId}/`;
+    if (!tab.url || !tab.url.includes(`/app/${appId}`)) {
+      await logEvent(`Navigating claim tab to ${appUrl}`);
+      await chrome.tabs.update(tab.id, { url: appUrl });
+      await new Promise((r) => setTimeout(r, 5000));
+    }
+    await logEvent(`Using tab ${tab.id}, calling Steam's own addToCart(${packageId}) in page context...`);
+    const injection = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
+      world: "MAIN",
       func: (subid) => {
-        const sessionid = document.cookie.split("; ").find((c) => c.startsWith("sessionid="))?.split("=")[1];
-        const form = document.createElement("form");
-        form.method = "POST";
-        form.action = "https://checkout.steampowered.com/checkout/addfreelicense/";
-        for (const [name, value] of [["sessionid", sessionid], ["subid", String(subid)]]) {
-          const input = document.createElement("input");
-          input.type = "hidden"; input.name = name; input.value = value;
-          form.appendChild(input);
-        }
-        document.body.appendChild(form);
-        form.submit();
-        return true;
+        if (typeof window.addToCart !== "function") return { error: "addToCart not found on page" };
+        window.addToCart(subid);
+        return { ok: true };
       },
       args: [packageId]
     });
-    await logEvent("Claim form submitted, waiting for Steam to process...");
-    await new Promise((r) => setTimeout(r, 5000));
+    const result = injection?.[0]?.result;
+    if (result?.error) throw new Error(result.error);
+    await logEvent("addToCart called, waiting for Steam to process...");
+    await new Promise((r) => setTimeout(r, 6000));
     const after = await checkSteamLogin();
     const ownedNow = after.ownedApps.includes(appId);
-    await logEvent(ownedNow ? "Verified: app now in owned list. Claim succeeded." : "Claim submitted but app not in owned list yet (may need base game, or claim rejected). Check the Steam tab for what Steam showed.");
+    await logEvent(ownedNow ? "Verified: app now in owned list. Claim succeeded." : "addToCart ran but app not in owned list yet. Check the Steam tab - it may be sitting in the cart awaiting checkout confirmation.");
     return { ok: ownedNow, unverified: !ownedNow };
   } catch (e) {
     await logEvent(`Claim via tab failed: ${e.message}`);
