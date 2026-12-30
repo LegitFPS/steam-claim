@@ -48,11 +48,14 @@ async function appDetails(appId, cc) {
 function evaluate(candidate, data, s) {
   const reasons = [];
   if (!data) return { pass: false, reasons: ["No store data"] };
-  if (data.is_free || !data.price_overview) reasons.push("Always free (no previous price)");
   const po = data.price_overview || {};
   const prevPrice = (po.initial || 0) / 100;
-  const finalPrice = (po.final || 0) / 100;
-  if (finalPrice !== 0) reasons.push(`Not free now (${po.final_formatted || finalPrice})`);
+  // Steam quirk: 100%-off items can report final == initial with
+  // discount_percent 100 and final_formatted "Free". Trust those fields.
+  const isFreeNow = po.discount_percent === 100 || po.final === 0 || /free/i.test(po.final_formatted || "");
+  const alwaysFree = data.is_free && !po.initial;
+  if (alwaysFree && s.priceFloor > 0) reasons.push("Always free (no previous price)");
+  if (!isFreeNow) reasons.push(`Not free now (${po.final_formatted || (po.final || 0) / 100})`);
   if (prevPrice < s.priceFloor) reasons.push(`Previous price ${prevPrice} below floor ${s.priceFloor}`);
   if (s.priceCeiling && prevPrice > s.priceCeiling) reasons.push("Above price ceiling");
   if (!s.allowedTypes.includes(data.type)) reasons.push(`Type ${data.type} not allowed`);
