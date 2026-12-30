@@ -82,6 +82,13 @@ function evaluate(candidate, data, s) {
   if (s.blocklistAppIds.includes(candidate.appId)) reasons.push("Blocklisted");
   const publishers = (data.publishers || []).map((p) => p.toLowerCase());
   if (s.blocklistPublishers.some((p) => publishers.includes(p.toLowerCase()))) reasons.push("Blocklisted publisher");
+  const tags = [...genres, ...cats];
+  if (s.tagInclude.length && !s.tagInclude.some((t) => tags.includes(t.toLowerCase()))) reasons.push("Tag not in include list");
+  if (s.tagExclude.some((t) => tags.includes(t.toLowerCase()))) reasons.push("Excluded tag");
+  const descriptors = data.content_descriptors?.ids || [];
+  if (s.excludeMature && descriptors.some((d) => [1, 3, 4].includes(d))) reasons.push("Mature content");
+  if (s.excludeAi && /ai generated|generative ai/i.test(data.detailed_description || "")) reasons.push("AI-generated content disclosure");
+  if (s.requireDeckVerified && !cats.some((c) => c.includes("steam deck"))) reasons.push("Not Steam Deck verified");
   const year = parseInt((data.release_date?.date || "").slice(-4), 10);
   if (s.releaseYearMin && year && year < s.releaseYearMin) reasons.push("Too old");
   if (s.releaseYearMax && year && year > s.releaseYearMax) reasons.push("Too new");
@@ -110,12 +117,12 @@ async function checkSteamLogin() {
     const res = await fetch(`${STEAM}/dynamicstore/userdata/?_=${Date.now()}`, { credentials: "include", cache: "no-store" });
     const text = await res.text();
     let owned = null;
-    try { owned = JSON.parse(text).rgOwnedApps; } catch (e) {}
+    let wishlist = []; try { const j = JSON.parse(text); owned = j.rgOwnedApps; wishlist = j.rgWishlist || []; } catch (e) {}
     await logEvent(`Login check: HTTP ${res.status}, owned apps list: ${Array.isArray(owned) ? owned.length + " apps" : "not returned (logged out?)"}`);
-    return { loggedIn: Array.isArray(owned), ownedApps: owned || [] };
+    return { loggedIn: Array.isArray(owned), ownedApps: owned || [], wishlist };
   } catch (e) {
     await logEvent(`Login check failed: ${e.message}`);
-    return { loggedIn: false, ownedApps: [] };
+    return { loggedIn: false, ownedApps: [], wishlist: [] };
   }
 }
 
@@ -200,9 +207,12 @@ export async function runCheck() {
   for (const c of candidates) {
     if (claimedIds.has(c.appId)) continue;
     const data = await appDetails(c.appId, s.countryCode);
-    const verdict = ownedSet.has(c.appId)
+    let verdict = ownedSet.has(c.appId)
       ? { pass: false, reasons: ["Already owned"], prevPrice: 0, currency: "", alreadyOwned: true }
       : evaluate(c, data, s);
+    if (!verdict.pass && !verdict.alreadyOwned && s.wishlistOverride && (login.wishlist || []).includes(c.appId)) {
+      verdict = { ...verdict, pass: true, reasons: ["Wishlist override"] };
+    }
     results.push({ ...c, ...verdict, checkedAt: Date.now() });
     await logEvent(`${c.title}: ${verdict.pass ? "PASS" : "SKIP - " + verdict.reasons.join("; ")}`);
     await new Promise((r) => setTimeout(r, 350)); // be polite to Steam API

@@ -53,3 +53,10 @@ $("clear-log").onclick = async () => { await chrome.storage.local.set({ debugLog
 $("copy-log").onclick = () => navigator.clipboard.writeText($("devlog").value);
 chrome.storage.onChanged.addListener((changes) => { if (changes.debugLog) renderLog(); });
 setTimeout(() => { if ($("developerMode").checked) { $("devlog-wrap").style.display = "block"; renderLog(); } }, 300);
+
+$("export").onclick = async () => { $("backup").value = JSON.stringify(await loadSettings(), null, 2); };
+$("import").onclick = async () => {
+  try { const s = { ...DEFAULTS, ...JSON.parse($("backup").value) }; await saveSettings(s); fill(s); $("saved").textContent = "Imported ✓"; }
+  catch (e) { $("saved").textContent = "Import failed: invalid JSON"; }
+};
+$("reset").onclick = async () => { const s = { ...DEFAULTS, ...PRESETS.balanced }; await saveSettings(s); fill(s); $("saved").textContent = "Reset to Balanced ✓"; };
