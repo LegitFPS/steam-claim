@@ -139,21 +139,30 @@ async function claimGame(appId, packageId) {
     await new Promise((r) => setTimeout(r, 4000));
   }
   try {
-    const [{ result }] = await chrome.scripting.executeScript({
+    await logEvent(`Using tab ${tab.id} (${tab.url || "url hidden"}), injecting claim script...`);
+    const injection = await chrome.scripting.executeScript({
       target: { tabId: tab.id },
       func: async (subid) => {
-        const sessionid = document.cookie.split("; ").find((c) => c.startsWith("sessionid="))?.split("=")[1];
-        const body = new URLSearchParams({ sessionid, subid: String(subid) });
-        const res = await fetch("/checkout/addfreelicense/", {
-          method: "POST",
-          headers: { "Content-Type": "application/x-www-form-urlencoded" },
-          body,
-          credentials: "include"
-        });
-        return { status: res.status, url: res.url, text: (await res.text()).slice(0, 300) };
+        try {
+          const sessionid = document.cookie.split("; ").find((c) => c.startsWith("sessionid="))?.split("=")[1];
+          if (!sessionid) return { error: "No sessionid cookie visible in page" };
+          const body = new URLSearchParams({ sessionid, subid: String(subid) });
+          const res = await fetch("/checkout/addfreelicense/", {
+            method: "POST",
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            body,
+            credentials: "include"
+          });
+          return { status: res.status, url: res.url, text: (await res.text()).slice(0, 300) };
+        } catch (e) {
+          return { error: String(e) };
+        }
       },
       args: [packageId]
     });
+    const result = injection?.[0]?.result;
+    if (!result) throw new Error(`Injection returned nothing: ${JSON.stringify(injection)}`);
+    if (result.error) throw new Error(`In-page claim error: ${result.error}`);
     await logEvent(`Claim response: HTTP ${result.status} ${result.url} body: ${result.text.replace(/\s+/g, " ")}`);
     if (/\/login\//.test(result.url)) {
       await logEvent("Claim FAILED: Steam redirected to sign-in even from store tab.");
