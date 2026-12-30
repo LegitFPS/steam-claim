@@ -2,10 +2,10 @@ const $ = (id) => document.getElementById(id);
 const money = (v, c) => v == null ? "" : `${c || ""} ${Number(v).toFixed(2)}`;
 
 async function render() {
-  const { pending = [], history = [], lastResults = [], lastCheck, settings } =
-    await chrome.storage.local.get(["pending", "history", "lastResults", "lastCheck", "settings"]);
+  const { pending = [], history = [], lastResults = [], lastCheck, settings, lastError } =
+    await chrome.storage.local.get(["pending", "history", "lastResults", "lastCheck", "settings", "lastError"]);
   $("status").textContent = lastCheck
-    ? `Last check ${new Date(lastCheck).toLocaleString()} · Mode: ${settings?.mode || "notify"}${settings?.paused ? " · PAUSED" : ""}`
+    ? `Last check ${new Date(lastCheck).toLocaleString()} · Mode: ${settings?.mode || "notify"}${settings?.paused ? " · PAUSED" : ""}${lastError ? " · Error: " + lastError : ""}`
     : "No check yet. Hit Check now.";
   $("pause").textContent = settings?.paused ? "Resume" : "Pause";
 
@@ -46,7 +46,8 @@ async function render() {
 
 $("check").onclick = async () => {
   $("check").disabled = true; $("check").textContent = "Checking…";
-  await chrome.runtime.sendMessage({ type: "runCheck" });
+  const res = await chrome.runtime.sendMessage({ type: "runCheck" });
+  if (res?.error) await chrome.storage.local.set({ lastError: res.error });
   $("check").disabled = false; $("check").textContent = "Check now";
   render();
 };

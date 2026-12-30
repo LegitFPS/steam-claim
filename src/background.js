@@ -7,21 +7,33 @@ const CHEAPSHARK = "https://www.cheapshark.com/api/1.0";
 const STEAM = "https://store.steampowered.com";
 const UA_NOTE = "SteamClaim/0.1 (Legit Source)";
 
-async function discoverCandidates() {
-  const url = `${CHEAPSHARK}/deals?storeID=1&upperPrice=0&pageSize=60&sortBy=Recent`;
-  const res = await fetch(url, { headers: { "X-Requested-With": UA_NOTE } });
-  if (!res.ok) throw new Error(`CheapShark ${res.status}`);
-  const deals = await res.json();
-  return deals
-    .filter((d) => d.steamAppID && parseFloat(d.salePrice) === 0)
-    .map((d) => ({
-      appId: Number(d.steamAppID),
-      title: d.title,
-      normalPriceUsd: parseFloat(d.normalPrice),
-      ratingPercent: Number(d.steamRatingPercent || 0),
-      ratingCount: Number(d.steamRatingCount || 0),
-      thumb: d.thumb
-    }));
+async function discoverCandidates(cc) {
+  // Primary: Steam store search, specials at maxprice=free (100% off).
+  const url = `${STEAM}/search/results/?query&start=0&count=100&specials=1&maxprice=free&json=1&cc=${cc}&l=en`;
+  const res = await fetch(url, { credentials: "include" });
+  if (!res.ok) throw new Error(`Steam search ${res.status}`);
+  const json = await res.json();
+  const items = json.items || [];
+  const candidates = [];
+  for (const item of items) {
+    const m = /\/apps\/(\d+)\//.exec(item.logo || "");
+    if (!m) continue;
+    candidates.push({ appId: Number(m[1]), title: item.name, thumb: item.logo, ratingPercent: 0, ratingCount: 0 });
+  }
+  // Enrich with review summary for rating filters.
+  for (const c of candidates) {
+    try {
+      const r = await fetch(`${STEAM}/appreviews/${c.appId}?json=1&language=all&purchase_type=all&num_per_page=0`);
+      if (r.ok) {
+        const j = await r.json();
+        const q = j.query_summary || {};
+        c.ratingCount = q.total_reviews || 0;
+        c.ratingPercent = c.ratingCount ? Math.round((q.total_positive / c.ratingCount) * 100) : 0;
+      }
+    } catch (e) { /* rating stays 0 */ }
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  return candidates;
 }
 
 async function appDetails(appId, cc) {
@@ -105,7 +117,7 @@ export async function runCheck() {
   const today = new Date().toDateString();
   const claimedToday = state.history.filter((h) => new Date(h.at).toDateString() === today).length;
 
-  const candidates = await discoverCandidates();
+  const candidates = await discoverCandidates(s.countryCode);
   const results = [];
   for (const c of candidates) {
     if (claimedIds.has(c.appId)) continue;
@@ -128,7 +140,7 @@ export async function runCheck() {
 
   const history = [...state.history, ...claimedNow.map((g) => ({ appId: g.appId, title: g.title, prevPrice: g.prevPrice, currency: g.currency, at: Date.now() }))];
   const pending = s.mode === "auto" ? [] : passing;
-  await chrome.storage.local.set({ history, pending, lastResults: results, lastCheck: Date.now() });
+  await chrome.storage.local.set({ history, pending, lastResults: results, lastCheck: Date.now(), lastError: null });
 
   await chrome.action.setBadgeText({ text: pending.length ? String(pending.length) : "" });
   await chrome.action.setBadgeBackgroundColor({ color: "#de7d26" });
