@@ -139,39 +139,33 @@ async function claimGame(appId, packageId) {
     await new Promise((r) => setTimeout(r, 4000));
   }
   try {
-    await logEvent(`Using tab ${tab.id} (${tab.url || "url hidden"}), injecting claim script...`);
-    const injection = await chrome.scripting.executeScript({
+    await logEvent(`Using tab ${tab.id} (${tab.url || "url hidden"}), submitting claim form in page...`);
+    // fetch() dies on Steam's store->checkout redirect (cross-origin).
+    // A real form POST navigates like a button click and carries cookies.
+    await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      func: async (subid) => {
-        try {
-          const sessionid = document.cookie.split("; ").find((c) => c.startsWith("sessionid="))?.split("=")[1];
-          if (!sessionid) return { error: "No sessionid cookie visible in page" };
-          const body = new URLSearchParams({ sessionid, subid: String(subid) });
-          const res = await fetch("/checkout/addfreelicense/", {
-            method: "POST",
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            body,
-            credentials: "include"
-          });
-          return { status: res.status, url: res.url, text: (await res.text()).slice(0, 300) };
-        } catch (e) {
-          return { error: String(e) };
+      func: (subid) => {
+        const sessionid = document.cookie.split("; ").find((c) => c.startsWith("sessionid="))?.split("=")[1];
+        const form = document.createElement("form");
+        form.method = "POST";
+        form.action = "/checkout/addfreelicense/";
+        for (const [name, value] of [["sessionid", sessionid], ["subid", String(subid)]]) {
+          const input = document.createElement("input");
+          input.type = "hidden"; input.name = name; input.value = value;
+          form.appendChild(input);
         }
+        document.body.appendChild(form);
+        form.submit();
+        return true;
       },
       args: [packageId]
     });
-    const result = injection?.[0]?.result;
-    if (!result) throw new Error(`Injection returned nothing: ${JSON.stringify(injection)}`);
-    if (result.error) throw new Error(`In-page claim error: ${result.error}`);
-    await logEvent(`Claim response: HTTP ${result.status} ${result.url} body: ${result.text.replace(/\s+/g, " ")}`);
-    if (/\/login\//.test(result.url)) {
-      await logEvent("Claim FAILED: Steam redirected to sign-in even from store tab.");
-      return { ok: false, error: "Redirected to Steam sign-in" };
-    }
+    await logEvent("Claim form submitted, waiting for Steam to process...");
+    await new Promise((r) => setTimeout(r, 5000));
     const after = await checkSteamLogin();
     const ownedNow = after.ownedApps.includes(appId);
-    await logEvent(ownedNow ? "Verified: app now in owned list. Claim succeeded." : "Claim sent but app not in owned list yet (may need base game, or claim rejected).");
-    return { ok: ownedNow, status: result.status, unverified: !ownedNow };
+    await logEvent(ownedNow ? "Verified: app now in owned list. Claim succeeded." : "Claim submitted but app not in owned list yet (may need base game, or claim rejected). Check the Steam tab for what Steam showed.");
+    return { ok: ownedNow, unverified: !ownedNow };
   } catch (e) {
     await logEvent(`Claim via tab failed: ${e.message}`);
     return { ok: false, error: String(e) };
