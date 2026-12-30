@@ -85,7 +85,9 @@ function evaluate(candidate, data, s) {
   const year = parseInt((data.release_date?.date || "").slice(-4), 10);
   if (s.releaseYearMin && year && year < s.releaseYearMin) reasons.push("Too old");
   if (s.releaseYearMax && year && year > s.releaseYearMax) reasons.push("Too new");
+  const freeSub = (data.package_groups || []).flatMap((g) => g.subs || []).find((sub) => sub.is_free_license);
   return {
+    packageId: freeSub ? freeSub.packageid : null,
     pass: reasons.length === 0,
     reasons,
     prevPrice,
@@ -100,12 +102,12 @@ async function getSessionId() {
   return cookie?.value || null;
 }
 
-async function claimGame(appId) {
-  await logEvent(`Claim started for app ${appId}`);
+async function claimGame(appId, packageId) {
+  await logEvent(`Claim started for app ${appId} package ${packageId || "unknown"}`);
   const sessionId = await getSessionId();
   if (!sessionId) { await logEvent("Claim aborted: no Steam session cookie (not signed in?)"); return { ok: false, error: "Not signed in to Steam in this browser" }; }
   await logEvent("Steam session cookie found, sending claim request...");
-  const body = new URLSearchParams({ action: "add_to_cart", sessionid: sessionId, appid: String(appId) });
+  const body = new URLSearchParams({ sessionid: sessionId, subid: String(packageId || "") });
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
@@ -158,7 +160,7 @@ export async function runCheck() {
   if (s.mode === "auto") {
     for (const game of passing) {
       if (claimedToday + claimedNow.length >= s.maxClaimsPerDay) break;
-      const res = await claimGame(game.appId);
+      const res = await claimGame(game.appId, game.packageId);
       if (res.ok) claimedNow.push(game);
       await new Promise((r) => setTimeout(r, 2000)); // throttle claims
     }
@@ -173,13 +175,13 @@ export async function runCheck() {
 
   if (s.notifyOnClaim && claimedNow.length) {
     chrome.notifications.create({
-      type: "basic", iconUrl: "icons/icon128.png",
+      type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"),
       title: "Steam Claim",
       message: `Claimed ${claimedNow.length} game(s): ${claimedNow.map((g) => g.title).join(", ")}`
     });
   } else if (s.mode !== "auto" && passing.length) {
     chrome.notifications.create({
-      type: "basic", iconUrl: "icons/icon128.png",
+      type: "basic", iconUrl: chrome.runtime.getURL("icons/icon128.png"),
       title: "Steam Claim",
       message: `${passing.length} free game(s) passed your filters. Click the extension to claim.`
     });
@@ -209,7 +211,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
   if (msg.type === "claim") {
-    claimGame(msg.appId).then(async (res) => {
+    claimGame(msg.appId, msg.packageId).then(async (res) => {
       if (res.ok) {
         const state = await getState();
         const game = state.pending.find((p) => p.appId === msg.appId) || { appId: msg.appId, title: msg.title || "" };

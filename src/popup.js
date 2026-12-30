@@ -21,7 +21,7 @@ async function render() {
     btn.textContent = "Claim";
     btn.onclick = async () => {
       btn.disabled = true; btn.textContent = "Claiming…";
-      const res = await chrome.runtime.sendMessage({ type: "claim", appId: g.appId, title: g.title });
+      const res = await chrome.runtime.sendMessage({ type: "claim", appId: g.appId, packageId: g.packageId, title: g.title });
       btn.textContent = res?.ok ? "Claimed ✓" : "Failed";
       if (res?.ok) setTimeout(render, 600);
     };

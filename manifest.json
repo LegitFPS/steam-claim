@@ -1,1 +1,30 @@
-{"action":{"default_popup":"src/popup.html","default_title":"Steam Claim"},"author":"Legit Source","background":{"service_worker":"src/background.js","type":"module"},"description":"Claim free-to-keep Steam games that are actually worth having. Previous-price floor, rating and genre filters, notify or auto-claim. By Legit Source.","host_permissions":["https://store.steampowered.com/*","https://www.cheapshark.com/*"],"icons":{"128":"icons/icon128.png"},"manifest_version":3,"name":"Steam Claim","options_page":"src/options.html","permissions":["storage","alarms","notifications","cookies"],"version":"0.1.0"}
+{
+  "action": {
+    "default_popup": "src/popup.html",
+    "default_title": "Steam Claim"
+  },
+  "author": "Legit Source",
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "description": "Claim free-to-keep Steam games that are actually worth having. Previous-price floor, rating and genre filters, notify or auto-claim. By Legit Source.",
+  "host_permissions": [
+    "https://store.steampowered.com/*",
+    "https://checkout.steampowered.com/*",
+    "https://steamcommunity.com/*"
+  ],
+  "icons": {
+    "128": "icons/icon128.png"
+  },
+  "manifest_version": 3,
+  "name": "Steam Claim",
+  "options_page": "src/options.html",
+  "permissions": [
+    "storage",
+    "alarms",
+    "notifications",
+    "cookies"
+  ],
+  "version": "0.1.4"
+}
