@@ -25,3 +25,14 @@ No always-free shovelware. Plus rating, genre/tag, type and many more filters.
 ## Notes
 Not affiliated with Valve. Steam's Subscriber Agreement restricts automated
 interaction; notify mode keeps you in control, auto-claim is opt-in at your own risk.
+
+## Status
+Claim flow verified end-to-end against a real Steam account (30 Dec 2026).
+See [CHANGELOG.md](CHANGELOG.md) for release history.
+
+## How claiming works
+Steam Claim never asks for your password. It rides your existing signed-in
+Steam session in the browser: discovery and filtering use Steam's public
+store APIs, login/ownership are verified via `dynamicstore/userdata`, and
+claiming calls Steam's own `addToCart()` on the game's store page, then
+verifies the game landed in your owned list.
